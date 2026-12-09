@@ -1,0 +1,19 @@
+experiment,metric,mas_mean,mas_ci_95,fcfs_mean,fcfs_ci_95,mann_whitney_u,p_value
+e1_normal,avg_wait_hours,8.7372,"[6.591, 10.883]",8.7498,"[6.573, 10.926]",446.0,0.958731
+e1_normal,berth_utilisation,0.793,"[0.759, 0.827]",0.7975,"[0.765, 0.830]",441.0,0.899995
+e1_normal,throughput_moves_per_hour,324.4454,"[309.985, 338.906]",327.5895,"[313.172, 342.007]",423.0,0.695215
+e1_normal,deadline_miss_rate,0.307,"[0.235, 0.380]",0.3445,"[0.275, 0.414]",387.5,0.359294
+e1_normal,recovery_steps,0.0,"[0.000, 0.000]",0.0,"[0.000, 0.000]",0.0,1.0
+e1_normal,crane_rebalance_count,10.5667,"[8.841, 12.292]",0.0,"[0.000, 0.000]",900.0,0.0
+e2_crane_failure,avg_wait_hours,9.8386,"[7.486, 12.192]",10.2103,"[7.716, 12.705]",440.0,0.888303
+e2_crane_failure,berth_utilisation,0.8072,"[0.775, 0.839]",0.8163,"[0.786, 0.847]",420.0,0.662735
+e2_crane_failure,throughput_moves_per_hour,318.0284,"[304.993, 331.063]",322.4427,"[309.427, 335.458]",408.0,0.53951
+e2_crane_failure,deadline_miss_rate,0.3534,"[0.283, 0.424]",0.4019,"[0.325, 0.479]",379.0,0.297238
+e2_crane_failure,recovery_steps,371.9,"[313.368, 430.432]",486.2,"[364.495, 607.905]",373.0,0.254785
+e2_crane_failure,crane_rebalance_count,11.1333,"[9.574, 12.692]",0.0,"[0.000, 0.000]",900.0,0.0
+e3_storm_butterfly,avg_wait_hours,8.343,"[6.384, 10.302]",8.2884,"[6.208, 10.369]",461.0,0.876635
+e3_storm_butterfly,berth_utilisation,0.7833,"[0.750, 0.817]",0.7948,"[0.761, 0.828]",416.0,0.620404
+e3_storm_butterfly,throughput_moves_per_hour,308.9038,"[295.104, 322.703]",313.9768,"[299.862, 328.091]",397.0,0.437641
+e3_storm_butterfly,deadline_miss_rate,0.4892,"[0.434, 0.545]",0.5095,"[0.445, 0.574]",403.0,0.491771
+e3_storm_butterfly,recovery_steps,73.9667,"[62.851, 85.082]",81.1333,"[50.834, 111.433]",450.5,1.0
+e3_storm_butterfly,crane_rebalance_count,9.5333,"[7.923, 11.144]",0.0,"[0.000, 0.000]",900.0,0.0

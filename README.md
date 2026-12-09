@@ -1,3 +1,14 @@
+---
+title: PortSwarm
+emoji: 🚢
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+pinned: false
+short_description: Multi-agent simulation of a self-organising container port
+---
+
 # PortSwarm 🚢
 
 A **Multi-Agent System** that simulates container operations at a port modelled on the Port of Colombo. Ships, berths, quay cranes and trucks are autonomous agents. They decide locally and coordinate only through FIPA-ACL messages. No central scheduler assigns the work.

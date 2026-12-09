@@ -2,8 +2,6 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
-results/*
-!results/*_summary.csv
 runs/
 frontend/node_modules/
 frontend/dist/

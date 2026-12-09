@@ -12,6 +12,7 @@ from typing import Any
 import pandas as pd
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from portswarm.config import ScenarioConfig, load_config
 from portswarm.metrics.analysis import compute_butterfly_effect, mann_whitney_test, mean_ci_95
@@ -25,6 +26,7 @@ logger = logging.getLogger(__name__)
 EXPERIMENTS_DIR = Path("portswarm/experiments")
 RESULTS_DIR = Path("results")
 RUNS_DIR = Path("runs")
+FRONTEND_DIST = Path("frontend/dist")
 
 app = FastAPI(title="PortSwarm Visual Server", version="0.1.0")
 app.add_middleware(
@@ -250,3 +252,10 @@ async def ws_live(websocket: WebSocket) -> None:
         loop_task.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await loop_task
+
+
+# Single-service deployment (e.g. Hugging Face Spaces): serve the built React app
+# from the same origin as the API. Mounted last so /api and /ws routes take priority.
+# In local development the Vite dev server serves the frontend instead.
+if FRONTEND_DIST.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")
