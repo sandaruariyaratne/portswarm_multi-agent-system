@@ -4,6 +4,10 @@ A **Multi-Agent System** that simulates container operations at a port modelled 
 
 Built for **CM 3630 Multi-Agent Systems**.
 
+### ▶️ [Live demo: portswarm.onrender.com](https://portswarm.onrender.com)
+
+Runs on a free server that sleeps when idle. If the page takes about a minute to load, it's waking up.
+
 ![Port map](screenshots/shot_port_map.png)
 
 ## What it demonstrates
