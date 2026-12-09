@@ -1,0 +1,20 @@
+name: e5_truck_scaling
+description: "E5: Truck fleet sweep (10, 15, 20, 30, 40) demonstrating More agents != better performance"
+seed: 42
+step_minutes: 5
+duration_steps: 2016
+announce_horizon_hours: 6.0
+arrival_rate_per_hour: 0.30
+mainline_share: 0.35
+swap_enabled: true
+trucks:
+  enabled: true
+  count: 15
+  free_flow_minutes: 5.0
+  road_capacity: 18.0
+  alpha: 2.0
+  beta: 2.4
+  stale_after_steps: 6
+  yard_blocks: 6
+  yard_block_capacity: 5000
+events: []

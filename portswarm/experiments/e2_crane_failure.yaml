@@ -1,0 +1,26 @@
+name: e2_crane_failure
+description: "E2: Four quay crane failures for 24 h, emptying berth-3 and weakening berth-5"
+seed: 42
+step_minutes: 5
+duration_steps: 2016
+announce_horizon_hours: 6.0
+arrival_rate_per_hour: 0.34
+mainline_share: 0.35
+swap_enabled: true
+events:
+  - type: crane_failure
+    step: 600
+    crane_id: crane-07
+    repair_steps: 288
+  - type: crane_failure
+    step: 600
+    crane_id: crane-08
+    repair_steps: 288
+  - type: crane_failure
+    step: 640
+    crane_id: crane-12
+    repair_steps: 288
+  - type: crane_failure
+    step: 640
+    crane_id: crane-13
+    repair_steps: 288

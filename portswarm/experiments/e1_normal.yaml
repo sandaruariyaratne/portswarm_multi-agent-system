@@ -1,0 +1,10 @@
+name: e1_normal
+description: "E1: Normal 7-day port week with no disruptions (MAS vs. FCFS efficiency)"
+seed: 42
+step_minutes: 5
+duration_steps: 2016
+announce_horizon_hours: 6.0
+arrival_rate_per_hour: 0.34
+mainline_share: 0.35
+swap_enabled: true
+events: []

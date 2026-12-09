@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>PortSwarm sample visualisation</title>
+<style>
+html,body{margin:0;background:#0B2545;}
+svg{display:block;margin:0 auto;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;}
+</style>
+</head>
+<body>
+<svg id="s" width="1280" height="720" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+const DURATION = 53;
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const ease = x => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const lerp = (a, b, u) => a + (b - a) * u;
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const fade = (t, a, b, fi = .5, fo = .5) => (t < a || t > b) ? 0 : Math.min(clamp((t - a) / fi), clamp((b - t) / fo));
+const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+
+const C = {
+  navy: '#0B2545', ink: '#1F2933', muted: '#5B6573', sky1: '#BFE0F5', sky2: '#EEF7FC',
+  sea1: '#2E86C1', sea2: '#154360', quay: '#C9CED4', quayEdge: '#7D858D', road: '#58606B',
+  hull: '#2B3A4A', stripe: '#B83B3B', bridge: '#F6F6F3', win: '#2B3A4A', funnel: '#E04848',
+  crane: '#F2B705', craneDark: '#B98A00', fail: '#E5484D', grey: '#9AA0A6',
+  cfp: '#8E9AA6', propose: '#2F80ED', accept: '#27AE60', request: '#F2994A', failure: '#EB5757', inform: '#9B51E0',
+  amber: '#F2A93B', mas: '#16A085', fcfs: '#A0A7B0', panel: '#F5F7F9'
+};
+const PAL = ['#E4572E', '#2E86AB', '#17BEBB', '#F3A712', '#7B6CF6', '#4C9F70', '#D1495B'];
+const PERF = { cfp: C.cfp, propose: C.propose, accept: C.accept, refuse: '#C3C9D0', request: C.request, failure: C.failure, inform: C.inform };
+
+const BERTHS = [150, 380, 610, 840];
+const QUAY_Y = 566;
+
+function txt(x, y, s, size = 13, color = C.ink, weight = 400, anchor = 'start', extra = '') {
+  return `<text x="${x}" y="${y}" font-size="${size}" fill="${color}" font-weight="${weight}" text-anchor="${anchor}" ${extra}>${s}</text>`;
+}
+function pill(x, y, label, bg, fg, size = 12, anchor = 'start') {
+  const w = label.length * size * 0.58 + 18;
+  const x0 = anchor === 'middle' ? x - w / 2 : x;
+  return `<rect x="${x0}" y="${y}" width="${w}" height="${size + 10}" rx="${(size + 10) / 2}" fill="${bg}"/>` +
+    txt(x0 + w / 2, y + size + 2.5, label, size, fg, 600, 'middle');
+}
+
+function ship(o, t, storm) {
+  const s = o.s, main = o.cls === 'mainline';
+  const L = (main ? 210 : 130) * s, H = 30 * s;
+  const rock = storm * 2.5;
+  const bob = Math.sin(t * 1.8 + (o.phase || 0)) * (2 + storm * 3) * s;
+  const x0 = o.x - L / 2, y = o.wy + bob, top = y - H;
+  let g = `<g opacity="${o.op ?? 1}" transform="rotate(${Math.sin(t * 1.3 + (o.phase || 0)) * rock} ${o.x} ${y})">`;
+  if (o.moving) {
+    for (let i = 0; i < 3; i++) {
+      const off = ((t * 60 + i * 20) % 60);
+      g += `<line x1="${x0 - 8 - off * s}" y1="${y - 4 * s + i * 4 * s}" x2="${x0 - 30 * s - off * s}" y2="${y - 4 * s + i * 4 * s}" stroke="#E8F4FC" stroke-width="${2.2 * s + .5}" stroke-linecap="round" opacity="${0.8 - off / 80}"/>`;
+    }
+  }
+  if (o.glow) {
+    const pulse = 0.45 + 0.4 * Math.sin(t * 5);
+    g += `<rect x="${x0 - 8 * s}" y="${top - 46 * s}" width="${L + 16 * s}" height="${H + 54 * s}" rx="${12 * s}" fill="none" stroke="${o.glow}" stroke-width="${3.5 * s + 1}" opacity="${pulse}"/>`;
+  }
+  const tiers = main ? 3 : 2, cw = 20 * s, ch = 11 * s, gap = 2 * s;
+  const cols = Math.floor((L - 66 * s) / (cw + gap));
+  const n = Math.round(cols * tiers * clamp(o.frac ?? 1));
+  for (let i = 0; i < n; i++) {
+    const tier = Math.floor(i / cols), col = i % cols;
+    const cx = x0 + 44 * s + col * (cw + gap), cy = top - (tier + 1) * (ch + 1.5 * s);
+    g += `<rect x="${cx}" y="${cy}" width="${cw}" height="${ch}" rx="${1.2 * s}" fill="${PAL[(i * 3 + o.seed) % PAL.length]}"/>`;
+    g += `<line x1="${cx + cw / 2}" y1="${cy + 2 * s}" x2="${cx + cw / 2}" y2="${cy + ch - 2 * s}" stroke="rgba(0,0,0,.18)" stroke-width="${s}"/>`;
+  }
+  g += `<polygon points="${x0},${top} ${x0 + L},${top} ${x0 + L - 16 * s},${y} ${x0 + 10 * s},${y}" fill="${C.hull}"/>`;
+  g += `<polygon points="${x0 + 7 * s},${y - 8 * s} ${x0 + L - 11 * s},${y - 8 * s} ${x0 + L - 16 * s},${y} ${x0 + 10 * s},${y}" fill="${C.stripe}"/>`;
+  g += `<line x1="${x0}" y1="${top + 1}" x2="${x0 + L}" y2="${top + 1}" stroke="#E5E9ED" stroke-width="${1.3 * s}"/>`;
+  g += `<rect x="${x0 + 8 * s}" y="${top - 40 * s}" width="${30 * s}" height="${40 * s}" rx="${2 * s}" fill="${C.bridge}"/>`;
+  g += `<rect x="${x0 + 11 * s}" y="${top - 35 * s}" width="${24 * s}" height="${5 * s}" fill="${C.win}"/>`;
+  g += `<rect x="${x0 + 11 * s}" y="${top - 24 * s}" width="${24 * s}" height="${3 * s}" fill="#D5DBE1"/>`;
+  g += `<rect x="${x0 + 15 * s}" y="${top - 55 * s}" width="${13 * s}" height="${15 * s}" fill="${C.funnel}"/>`;
+  g += `<rect x="${x0 + 15 * s}" y="${top - 55 * s}" width="${13 * s}" height="${3.5 * s}" fill="#2B3A4A"/>`;
+  const puffs = o.moving ? 5 : 3;
+  for (let i = 0; i < puffs; i++) {
+    const u = ((t * (o.moving ? .9 : .5) + i / puffs) % 1);
+    g += `<circle cx="${x0 + 21 * s - u * 26 * s}" cy="${top - 58 * s - u * 40 * s}" r="${(3 + u * 9) * s}" fill="#C9CDD2" opacity="${0.75 * (1 - u)}"/>`;
+  }
+  let label = '';
+  if (o.label !== false) {
+    const ly = top - tiers * (ch + 1.5 * s) - 22 - 10 * s;
+    const lab = o.name;
+    const w = lab.length * 6.6 + 18;
+    label = `<g opacity="${o.op ?? 1}"><rect x="${o.x - w / 2}" y="${ly}" width="${w}" height="20" rx="10" fill="white" stroke="#D5DCE3"/>` +
+      txt(o.x, ly + 14, lab, 11.5, C.ink, 600, 'middle') + `</g>`;
+  }
+  return { body: g + '</g>', label };
+}
+
+function crane(o, t) {
+  const x = o.x;
+  const col = o.status === 'failed' ? C.fail : o.status === 'weather' ? C.grey : C.crane;
+  const dark = o.status === 'failed' ? '#A12A2E' : o.status === 'weather' ? '#6B7178' : C.craneDark;
+  const shake = o.status === 'failed' ? Math.sin(t * 60) * 2 * Math.max(0, 1 - (t - o.failAt) / 1.2) : 0;
+  let g = `<g opacity="${o.op ?? 1}" transform="translate(${shake} 0)">`;
+  g += `<line x1="${x - 26}" y1="${QUAY_Y + 30}" x2="${x - 26}" y2="228" stroke="${col}" stroke-width="6"/>`;
+  g += `<line x1="${x + 26}" y1="${QUAY_Y + 30}" x2="${x + 26}" y2="228" stroke="${col}" stroke-width="6"/>`;
+  g += `<line x1="${x - 26}" y1="430" x2="${x + 26}" y2="430" stroke="${col}" stroke-width="4"/>`;
+  g += `<line x1="${x - 26}" y1="430" x2="${x + 26}" y2="320" stroke="${col}" stroke-width="3"/>`;
+  g += `<line x1="${x + 26}" y1="430" x2="${x - 26}" y2="320" stroke="${col}" stroke-width="3"/>`;
+  g += `<rect x="${x - 48}" y="218" width="96" height="13" rx="2" fill="${col}"/>`;
+  g += `<rect x="${x - 18}" y="200" width="36" height="18" rx="2" fill="${dark}"/>`;
+  g += `<rect x="${x + 30}" y="231" width="15" height="15" rx="2" fill="#33414F"/>`;
+  g += `<rect x="${x - 9}" y="231" width="18" height="8" rx="1.5" fill="#33414F"/>`;
+  const sp = o.spY ?? 262;
+  g += `<line x1="${x}" y1="239" x2="${x}" y2="${sp}" stroke="#33414F" stroke-width="1.6"/>`;
+  g += `<rect x="${x - 14}" y="${sp}" width="28" height="4" rx="1" fill="#33414F"/>`;
+  if (o.carry) g += `<rect x="${x - 12}" y="${sp + 4}" width="24" height="13" rx="1.5" fill="${o.carry}"/>`;
+  if (o.status === 'failed') {
+    g += `<polygon points="${x},150 ${x + 13},173 ${x - 13},173" fill="${C.fail}" stroke="white" stroke-width="2"/>`;
+    g += txt(x, 170, '!', 15, 'white', 700, 'middle');
+  }
+  g += `<rect x="${x - 27}" y="180" width="54" height="17" rx="8.5" fill="white" opacity=".92"/>`;
+  g += txt(x, 192.5, o.id, 10.5, '#3D4651', 600, 'middle');
+  return g + '</g>';
+}
+
+function cycle(t, period, offset) {
+  const u = (((t + offset) % period) + period) % period / period;
+  const deckY = 488, topY = 262, truckY = 622;
+  if (u < .25) return { spY: lerp(topY, deckY, ease(u / .25)), carry: null, u };
+  if (u < .5) return { spY: lerp(deckY, topY, ease((u - .25) / .25)), carry: true, u };
+  if (u < .8) return { spY: lerp(topY, truckY, ease((u - .5) / .3)), carry: true, u };
+  return { spY: lerp(truckY, topY, ease((u - .8) / .2)), carry: null, u };
+}
+
+function truck(x, y, loaded, color) {
+  let g = '';
+  g += `<rect x="${x}" y="${y - 8}" width="58" height="6" rx="1.5" fill="#2E3A46"/>`;
+  if (loaded) g += `<rect x="${x + 2}" y="${y - 22}" width="54" height="14" rx="1.5" fill="${color}"/>`;
+  g += `<rect x="${x + 58}" y="${y - 22}" width="20" height="20" rx="3" fill="#F2F4F6"/>`;
+  g += `<rect x="${x + 66}" y="${y - 19}" width="10" height="7" rx="1" fill="#33414F"/>`;
+  [x + 10, x + 40, x + 68].forEach(wx => g += `<circle cx="${wx}" cy="${y}" r="5" fill="#1F2933"/>`);
+  return g;
+}
+
+function ball(p0, p1, t0, dur, color, t) {
+  let g = '';
+  if (t >= t0 && t <= t0 + dur) {
+    const cx = (p0[0] + p1[0]) / 2, cy = Math.min(p0[1], p1[1]) - 90;
+    const pos = u => [(1 - u) * (1 - u) * p0[0] + 2 * (1 - u) * u * cx + u * u * p1[0], (1 - u) * (1 - u) * p0[1] + 2 * (1 - u) * u * cy + u * u * p1[1]];
+    const u = ease((t - t0) / dur);
+    for (let k = 4; k >= 1; k--) {
+      const [tx, ty] = pos(clamp(u - k * 0.035));
+      g += `<circle cx="${tx}" cy="${ty}" r="${7 - k}" fill="${color}" opacity="${0.12 * (5 - k)}"/>`;
+    }
+    const [bx, by] = pos(u);
+    g += `<circle cx="${bx}" cy="${by}" r="8" fill="${color}" stroke="white" stroke-width="2.5"/>`;
+  }
+  if (t > t0 + dur && t < t0 + dur + 0.45) {
+    const v = (t - t0 - dur) / 0.45;
+    g += `<circle cx="${p1[0]}" cy="${p1[1]}" r="${8 + v * 22}" fill="none" stroke="${color}" stroke-width="3" opacity="${1 - v}"/>`;
+  }
+  return g;
+}
+
+const LOG = [
+  { t: 5.0, p: 'cfp', a: 'ship-021 → all berths', s: '330 m · 2,800 moves' },
+  { t: 6.6, p: 'refuse', a: 'berth-1 → ship-021', s: 'occupied until 18:00' },
+  { t: 6.6, p: 'propose', a: 'berth-2 → ship-021', s: 'start 11:30 · 2 cranes' },
+  { t: 6.6, p: 'propose', a: 'berth-3 → ship-021', s: 'start 10:40 · 3 cranes' },
+  { t: 6.6, p: 'refuse', a: 'berth-4 → ship-021', s: 'too shallow (13 m)' },
+  { t: 8.2, p: 'accept', a: 'ship-021 → berth-3', s: 'earliest finish' },
+  { t: 14.6, p: 'request', a: 'berth-3 → cranes', s: 'need 2 cranes' },
+  { t: 15.4, p: 'propose', a: 'crane-05 → berth-3', s: 'idle · 1 position away' },
+  { t: 15.4, p: 'propose', a: 'crane-06 → berth-3', s: 'idle · 1 position away' },
+  { t: 16.2, p: 'accept', a: 'berth-3 → crane-05, 06', s: 'start unloading' },
+  { t: 25.3, p: 'failure', a: 'crane-06 → berth-3', s: 'hoist fault' },
+  { t: 26.3, p: 'request', a: 'berth-3 → cranes', s: 'need 1 crane' },
+  { t: 27.3, p: 'propose', a: 'crane-07 → berth-3', s: 'can join now' },
+  { t: 28.2, p: 'accept', a: 'berth-3 → crane-07', s: 'join ship-021' },
+  { t: 34.6, p: 'inform', a: 'port-authority → all', s: 'storm · wind 62 km/h' },
+  { t: 37.2, p: 'inform', a: 'ship-024 → berth-2', s: 'new ETA +6 h' },
+  { t: 38.0, p: 'cfp', a: 'ship-025 → all berths', s: 're-bidding after delay' }
+];
+
+const CAPS = [
+  { a: 4.6, b: 14.2, n: '1', title: 'Communication and negotiation', text: 'ship-021 asks every berth for offers → berth-3 offers the earliest finish → accepted', tag: 'Contract-Net negotiation', col: C.propose },
+  { a: 14.4, b: 24.2, n: '2', title: 'Coordination', text: 'berth-3 asks nearby cranes for help → crane-05 and crane-06 join and start unloading', tag: 'Coordination', col: C.request },
+  { a: 24.4, b: 33.8, n: '3', title: 'Self-organisation', text: 'crane-06 fails → berth-3 asks for help → crane-07 joins on its own', tag: 'Self-organisation', col: C.accept },
+  { a: 34.0, b: 42.2, n: '4', title: 'Butterfly effect', text: 'a 6-hour storm delays 2 ships directly → 5 more ships are delayed indirectly', tag: 'Butterfly effect', col: C.inform },
+  { a: 42.4, b: 49.0, n: '5', title: 'MAS vs. centralised', text: 'same ships, same storm: the agents recover faster than first-come-first-served', tag: 'Evaluation', col: C.mas }
+];
+
+function metrics(t) {
+  let wait = 2.1;
+  if (t > 34) wait = lerp(2.1, 3.4, ease(prog(t, 34, 40)));
+  if (t > 40) wait = lerp(3.4, 2.6, ease(prog(t, 40, 46)));
+  const use = lerp(72, 81, ease(prog(t, 12, 15)));
+  let mph = lerp(380, 412, ease(prog(t, 16, 19)));
+  const storm = fade(t, 34, 41.5, 1.2, 1.2);
+  mph = mph * (1 - 0.8 * storm);
+  if (t > 25 && t < 30) mph -= 40 * fade(t, 25, 30, .5, 1.5);
+  const msgs = 9800 + Math.floor(t * 34);
+  const mins = 8 * 60 + Math.floor(t * 5);
+  const clock = `Day 2 · ${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+  return { wait, use, mph, msgs, clock };
+}
+
+function render(t) {
+  const storm = fade(t, 34, 41.5, 1.2, 1.2);
+  let g = '';
+  g += `<defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.sky1}"/><stop offset="1" stop-color="${C.sky2}"/></linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${C.sea1}"/><stop offset="1" stop-color="${C.sea2}"/></linearGradient>
+    <clipPath id="map"><rect x="0" y="56" width="960" height="664"/></clipPath>
+    <filter id="sh" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="4" stdDeviation="8" flood-color="#0B2545" flood-opacity=".18"/></filter>
+  </defs>`;
+
+  g += `<g clip-path="url(#map)">`;
+  g += `<rect x="0" y="56" width="960" height="350" fill="url(#sky)"/>`;
+  g += `<g fill="#A9C6DB" opacity=".85">
+    <rect x="560" y="360" width="26" height="40"/><rect x="590" y="345" width="18" height="55"/><rect x="612" y="368" width="30" height="32"/>
+    <rect x="700" y="352" width="22" height="48"/><rect x="726" y="372" width="34" height="28"/>
+    <rect x="783" y="292" width="6" height="108"/><ellipse cx="786" cy="306" rx="10" ry="8"/><rect x="785" y="270" width="2" height="24"/>
+    <rect x="812" y="362" width="24" height="38"/><rect x="840" y="375" width="40" height="25"/></g>`;
+  g += `<rect x="0" y="400" width="960" height="180" fill="url(#sea)"/>`;
+  for (let r = 0; r < 4; r++) {
+    const amp = (2 + r) * (1 + storm * 1.8), yy = 418 + r * 38, off = ((t * (24 + r * 6) * (1 + storm)) % 40);
+    let d = `M${-40 - off} ${yy}`;
+    for (let x = -40; x < 1010; x += 20) d += ` q10 ${-amp} 20 0`;
+    g += `<path d="${d}" fill="none" stroke="#9FD0EE" stroke-width="1.6" opacity="${0.55 - r * 0.07}"/>`;
+  }
+
+  const focus1 = t > 4.6 && t < 14.2, focus3 = t > 24.6 && t < 31.5;
+  const dimOther = focus1 ? 0.45 : focus3 ? 0.32 : 1;
+
+  const sail = prog(t, 10, 14.2);
+  const sA = ease(prog(t, 10, 12.6)), sB = ease(prog(t, 12.6, 14.2));
+  const s21 = { name: 'ship-021', cls: 'mainline', seed: 2, phase: 1.1 };
+  s21.x = lerp(280, 610, sA); s21.wy = lerp(lerp(446, 468, sA), 556, sB); s21.s = lerp(lerp(.36, .6, sA), 1, sB);
+  s21.moving = sail > 0 && sail < 1; s21.frac = 1 - 0.5 * ease(prog(t, 16.5, 46));
+  if (storm > .3 && t > 37) s21.glow = null;
+
+  const indirect = t > 37 && t < 45.5;
+  const anch = [
+    { name: 'ship-024', cls: 'feeder', x: 95, wy: 438, s: .38, seed: 4, phase: 0.3, frac: 1, glow: indirect ? C.amber : null },
+    { name: 'ship-025', cls: 'mainline', x: 470, wy: 432, s: .32, seed: 5, phase: 2.2, frac: 1, glow: indirect ? C.amber : null }
+  ];
+  const labels = [];
+  const draw = o => { const r = ship(o, t, storm); labels.push(r.label); return r.body; };
+  anch.forEach(o => { o.op = focus1 || focus3 ? dimOther : 1; g += draw(o); });
+  if (sail < 1) g += draw(s21);
+
+  const berthed = [
+    { name: 'ship-017', cls: 'mainline', x: 150, wy: 556, s: 1, seed: 1, phase: 0.7, frac: 0.82 - 0.35 * prog(t, 0, 53), glow: indirect ? C.amber : null },
+    { name: 'ship-019', cls: 'feeder', x: 380, wy: 556, s: 1, seed: 3, phase: 2.6, frac: 0.7 - 0.5 * prog(t, 0, 53) }
+  ];
+  berthed.forEach(o => { o.op = (focus1 || focus3) ? dimOther : 1; g += draw(o); });
+  if (sail >= 1) g += draw(s21);
+
+  g += `<rect x="0" y="${QUAY_Y}" width="960" height="${720 - QUAY_Y}" fill="${C.quay}"/>`;
+  g += `<rect x="0" y="${QUAY_Y}" width="960" height="8" fill="${C.quayEdge}"/>`;
+  BERTHS.forEach((bx, i) => {
+    const hl = (focus1 || ((focus3 || (t > 14.4 && t < 24.2)) && i === 2));
+    g += `<rect x="${bx - 100}" y="${QUAY_Y + 8}" width="200" height="5" fill="${hl ? '#2F80ED' : '#E8EBEE'}" opacity="${hl ? .9 : .9}"/>`;
+    g += txt(bx, QUAY_Y + 50, `BERTH ${i + 1}`, 11, '#4B5563', 700, 'middle', 'letter-spacing="1.5"');
+  });
+  g += `<rect x="0" y="628" width="960" height="34" fill="${C.road}"/>`;
+  const dashOff = 0;
+  g += `<line x1="0" y1="645" x2="960" y2="645" stroke="#E6E9EC" stroke-width="2" stroke-dasharray="18 14" stroke-dashoffset="${dashOff}"/>`;
+
+  g += `<rect x="904" y="455" width="28" height="${QUAY_Y - 455}" fill="#E9EDF1"/>`;
+  g += `<rect x="896" y="438" width="44" height="22" rx="3" fill="#33414F"/>`;
+  g += `<rect x="900" y="442" width="36" height="8" fill="#8FD3FF"/>`;
+  g += txt(910, 712, 'Port Authority', 11, '#3D4651', 600, 'middle');
+
+  const trucks = [];
+  for (let i = 0; i < 4; i++) {
+    const speed = 70 * (1 - 0.85 * storm);
+    const pos = ((t * speed + i * 260) % 1100) - 90;
+    trucks.push(truck(pos, 660, i % 2 === 0, PAL[(i * 2 + 1) % PAL.length]));
+  }
+  g += trucks.join('');
+
+  const weather = storm > 0.5;
+  const cr = [];
+  cr.push({ id: 'crane-01', x: 105, ...cycle(t, 3.4, 0.0) });
+  cr.push({ id: 'crane-02', x: 200, ...cycle(t, 3.4, 1.4) });
+  cr.push({ id: 'crane-03', x: 335, ...cycle(t, 3.6, 0.7) });
+  cr.push({ id: 'crane-04', x: 425, ...cycle(t, 3.6, 2.1) });
+  const join = ease(prog(t, 16.4, 18.0));
+  const c5 = { id: 'crane-05', x: lerp(505, 560, join) };
+  const c6 = { id: 'crane-06', x: lerp(712, 655, join) };
+  if (t > 18.2) Object.assign(c5, cycle(t, 3.0, 0.2));
+  if (t > 18.6 && t < 25) Object.assign(c6, cycle(t, 3.0, 1.6));
+  if (t >= 25) { c6.status = 'failed'; c6.failAt = 25; c6.spY = 320; }
+  const j7 = ease(prog(t, 28.6, 30.2));
+  const c7 = { id: 'crane-07', x: lerp(800, 712, j7) };
+  if (t > 30.4) Object.assign(c7, cycle(t, 3.0, 0.9));
+  cr.push(c5, c6, c7);
+  cr.forEach(c => {
+    if (weather) { c.status = c.status === 'failed' ? 'failed' : 'weather'; if (c.status === 'weather') { c.spY = 300; c.carry = null; } }
+    if (c.carry === true) c.carry = PAL[(Math.floor((t + c.x) / 3)) % PAL.length];
+    const inv1 = false, inv3 = ['crane-06', 'crane-07'].includes(c.id);
+    c.op = focus1 ? dimOther : focus3 ? (inv3 ? 1 : dimOther) : 1;
+    g += crane(c, t);
+  });
+  if (storm > 0.01) g += `<rect x="0" y="56" width="960" height="664" fill="#1B2838" opacity="${0.38 * storm}"/>`;
+  g += labels.join('');
+
+  const shipP = [s21.x - 70 * s21.s, s21.wy - 60 * s21.s];
+  const berthP = i => [BERTHS[i], QUAY_Y + 10];
+  for (let i = 0; i < 4; i++) g += ball([280 - 75 * .36, 446 - 22], berthP(i), 5.0, 1.4, C.cfp, t);
+  [0, 3].forEach(i => g += ball(berthP(i), [280 - 25, 446 - 22], 6.6, 1.3, '#C3C9D0', t));
+  [1, 2].forEach(i => g += ball(berthP(i), [280 - 25, 446 - 22], 6.6, 1.3, C.propose, t));
+  g += ball([280 - 25, 446 - 22], berthP(2), 8.2, 1.3, C.accept, t);
+  g += ball(berthP(2), [505, 228], 14.6, 1.0, C.request, t);
+  g += ball(berthP(2), [712, 228], 14.6, 1.0, C.request, t);
+  g += ball([505, 228], berthP(2), 15.4, 0.9, C.propose, t);
+  g += ball([712, 228], berthP(2), 15.4, 0.9, C.propose, t);
+  g += ball(berthP(2), [505, 228], 16.2, 0.8, C.accept, t);
+  g += ball(berthP(2), [712, 228], 16.2, 0.8, C.accept, t);
+  g += ball([655, 228], berthP(2), 25.3, 1.0, C.failure, t);
+  g += ball(berthP(2), [800, 228], 26.3, 1.0, C.request, t);
+  g += ball(berthP(2), [425, 228], 26.3, 1.0, C.request, t);
+  g += ball([800, 228], berthP(2), 27.3, 0.9, C.propose, t);
+  g += ball(berthP(2), [800, 228], 28.2, 0.9, C.accept, t);
+  [[105, 228], [335, 228], [560, 228], [712, 228], [95, 410], [470, 405], [380, 470]].forEach((p, i) => g += ball([918, 440], p, 34.6 + i * 0.08, 1.3, C.inform, t));
+  g += ball([95, 410], berthP(1), 37.2, 1.2, C.inform, t);
+  for (let i = 0; i < 4; i++) g += ball([470, 405], berthP(i), 38.0, 1.3, C.cfp, t);
+
+  if (t > 37 && t < 41.5) {
+    [[95, 425], [470, 418], [150, 500]].forEach((p, i) => {
+      for (let k = 0; k < 2; k++) {
+        const v = ((t - 37 - i * 0.4 - k * 0.6) % 1.4) / 1.4;
+        if (t - 37 - i * 0.4 - k * 0.6 > 0) g += `<circle cx="${p[0]}" cy="${p[1]}" r="${10 + v * 60}" fill="none" stroke="${C.amber}" stroke-width="3" opacity="${(1 - v) * .9}"/>`;
+      }
+    });
+  }
+
+  if (storm > 0.01) {
+    for (let i = 0; i < 140; i++) {
+      const x = (rnd(i) * 1100 + t * 140) % 1000 - 20;
+      const y = 56 + ((rnd(i + 99) * 664 + t * 700) % 664);
+      g += `<line x1="${x}" y1="${y}" x2="${x - 5}" y2="${y + 16}" stroke="#DCEBFA" stroke-width="1.4" opacity="${0.55 * storm}"/>`;
+    }
+    g += `<g opacity="${storm}"><rect x="20" y="124" width="150" height="34" rx="17" fill="#1B2838" opacity=".85"/>` +
+      txt(95, 146, `Wind ${Math.round(18 + 44 * storm)} km/h`, 13, 'white', 600, 'middle') + `</g>`;
+  }
+
+  const insp = fade(t, 7.6, 13.6, .5, .5);
+  if (insp > 0) {
+    const y0 = 128 + (1 - insp) * 12;
+    g += `<g opacity="${insp}"><rect x="640" y="${y0}" width="300" height="160" rx="14" fill="white" filter="url(#sh)"/>`;
+    g += txt(658, y0 + 26, 'ship-021', 15, C.ink, 700) + txt(730, y0 + 26, '· utility-based agent', 12.5, C.muted);
+    g += txt(658, y0 + 46, 'Scores every berth offer it received', 12, C.muted);
+    const rows = [['berth-3', 0.86, C.accept, 'chosen'], ['berth-2', 0.52, '#9DB2C7', '−3.1'], ['berth-1', 0, '#DDE2E7', 'refused'], ['berth-4', 0, '#DDE2E7', 'refused']];
+    rows.forEach((r, i) => {
+      const yy = y0 + 66 + i * 23;
+      g += txt(658, yy + 11, r[0], 12, C.ink, 600);
+      g += `<rect x="716" y="${yy}" width="150" height="13" rx="6.5" fill="#EEF1F4"/>`;
+      if (r[1] > 0) g += `<rect x="716" y="${yy}" width="${150 * r[1] * ease(prog(t, 8.0 + i * .15, 9.2 + i * .15))}" height="13" rx="6.5" fill="${r[2]}"/>`;
+      g += txt(874, yy + 11, r[3], 11.5, r[3] === 'chosen' ? C.accept : C.muted, r[3] === 'chosen' ? 700 : 400);
+    });
+    g += `</g>`;
+  }
+
+  const cmp = fade(t, 42.6, 49.2, .6, .5);
+  if (cmp > 0) {
+    const y0 = 110 + (1 - cmp) * 14;
+    g += `<g opacity="${cmp}"><rect x="170" y="${y0}" width="620" height="280" rx="16" fill="white" filter="url(#sh)"/>`;
+    g += txt(196, y0 + 36, 'Same ships · same storm · averaged over 30 runs', 17, C.ink, 700);
+    g += `<rect x="560" y="${y0 + 52}" width="12" height="12" rx="3" fill="${C.mas}"/>` + txt(578, y0 + 62, 'PortSwarm (MAS)', 12, C.ink, 600);
+    g += `<rect x="690" y="${y0 + 52}" width="12" height="12" rx="3" fill="${C.fcfs}"/>` + txt(708, y0 + 62, 'Centralised', 12, C.ink, 600);
+    const rows = [['Average ship wait', 2.6, 4.3, 5, 'h'], ['Recovery after storm', 3.1, 8.7, 10, 'h'], ['Deadline misses', 1, 5, 6, '']];
+    rows.forEach((r, i) => {
+      const yy = y0 + 92 + i * 60, gr = ease(prog(t, 43.2 + i * .35, 44.6 + i * .35));
+      g += txt(196, yy + 12, r[0], 13.5, C.ink, 600);
+      const wm = 360 * r[1] / r[3] * gr, wf = 360 * r[2] / r[3] * gr;
+      g += `<rect x="370" y="${yy}" width="${wm}" height="16" rx="8" fill="${C.mas}"/>` + txt(376 + wm, yy + 13, (r[1] * gr).toFixed(r[4] ? 1 : 0) + r[4], 12.5, C.mas, 700);
+      g += `<rect x="370" y="${yy + 22}" width="${wf}" height="16" rx="8" fill="${C.fcfs}"/>` + txt(376 + wf, yy + 35, (r[2] * gr).toFixed(r[4] ? 1 : 0) + r[4], 12.5, '#6B7280', 700);
+    });
+    g += txt(196, y0 + 268, 'Illustrative numbers for this sample — real results come from experiments E1–E3', 11.5, C.muted);
+    g += `</g>`;
+  }
+
+  const cap = CAPS.find(c => t >= c.a && t <= c.b);
+  if (cap) {
+    const o = fade(t, cap.a, cap.b, .5, .4), y0 = 68 + (1 - o) * -8;
+    g += `<g opacity="${o}"><rect x="16" y="${y0}" width="928" height="46" rx="12" fill="white" opacity=".95" filter="url(#sh)"/>`;
+    g += `<circle cx="42" cy="${y0 + 23}" r="13" fill="${cap.col}"/>` + txt(42, y0 + 28, cap.n, 13, 'white', 700, 'middle');
+    g += txt(64, y0 + 20, cap.title, 13, C.ink, 700);
+    g += txt(64, y0 + 37, cap.text, 12.5, C.muted);
+    const tw = cap.tag.length * 7 + 22;
+    g += `<rect x="${930 - tw}" y="${y0 + 12}" width="${tw}" height="22" rx="11" fill="${cap.col}" opacity=".15"/>`;
+    g += txt(930 - tw / 2, y0 + 27, cap.tag, 12, cap.col, 700, 'middle');
+    g += `</g>`;
+  }
+  if (focus3) g += pill(20, 124, 'Focus mode', '#1F2933', 'white', 11);
+
+  g += txt(16, 712, 'Sample visualisation · illustrative data', 11, '#6B7280', 500);
+  g += `</g>`;
+
+  const m = metrics(t);
+  g += `<rect x="0" y="0" width="1280" height="56" fill="${C.navy}"/>`;
+  g += `<g transform="translate(22 14)"><circle cx="14" cy="14" r="14" fill="#16A085"/><path d="M14 6 v14 M8 15 q6 8 12 0 M10 9 h8" stroke="white" stroke-width="2" fill="none" stroke-linecap="round"/></g>`;
+  g += txt(60, 35, 'PortSwarm', 20, 'white', 700);
+  g += pill(172, 17, 'MAS · live', '#16A085', 'white', 11);
+  g += txt(268, 34, m.clock, 13, '#B8C7D9', 500);
+  const cards = [['Avg wait', m.wait.toFixed(1) + ' h'], ['Berth use', Math.round(m.use) + '%'], ['Moves / hour', Math.round(m.mph)], ['Messages', m.msgs.toLocaleString('en-US')]];
+  cards.forEach((c, i) => {
+    const x = 560 + i * 178;
+    g += `<rect x="${x}" y="9" width="166" height="38" rx="9" fill="#13315C"/>`;
+    g += txt(x + 12, 25, c[0], 11, '#9FB3C8', 500) + txt(x + 12, 41, c[1], 14, 'white', 700);
+  });
+
+  g += `<rect x="960" y="56" width="320" height="664" fill="${C.panel}"/>`;
+  g += `<line x1="960" y1="56" x2="960" y2="720" stroke="#DDE3E9"/>`;
+  g += txt(984, 90, 'Message flights', 16, C.ink, 700);
+  g += txt(984, 110, 'Every ball on the map is one of these messages', 11.5, C.muted);
+  const shown = LOG.filter(e => e.t <= t).reverse().slice(0, 9);
+  shown.forEach((e, i) => {
+    const slide = ease(prog(t, e.t, e.t + .35));
+    const y = 126 + i * 50 - (1 - slide) * 16;
+    const o = i === 0 ? slide : 1;
+    g += `<g opacity="${o}"><rect x="976" y="${y}" width="288" height="44" rx="10" fill="white" stroke="#E3E8ED"/>`;
+    const col = PERF[e.p];
+    const lw = e.p.length * 7 + 18;
+    g += `<rect x="986" y="${y + 8}" width="${lw}" height="18" rx="9" fill="${col}" opacity=".18"/>` + txt(986 + lw / 2, y + 21, e.p, 11, col === '#C3C9D0' ? '#6B7280' : col, 700, 'middle');
+    g += txt(994 + lw, y + 21, e.a, 12, C.ink, 600);
+    g += txt(986, y + 38, e.s, 11.5, C.muted);
+    g += `</g>`;
+  });
+  g += `<rect x="976" y="590" width="288" height="114" rx="10" fill="white" stroke="#E3E8ED"/>`;
+  g += txt(990, 612, 'Legend', 12.5, C.ink, 700);
+  [['cfp', C.cfp], ['propose', C.propose], ['accept', C.accept], ['request', C.request], ['failure', C.failure], ['inform', C.inform]].forEach((l, i) => {
+    const x = 992 + (i % 3) * 92, y = 636 + Math.floor(i / 3) * 24;
+    g += `<circle cx="${x}" cy="${y - 4}" r="6" fill="${l[1]}" stroke="white" stroke-width="1.5"/>` + txt(x + 11, y, l[0], 11.5, C.ink);
+  });
+  g += `<rect x="986" y="682" width="12" height="12" rx="3" fill="none" stroke="${C.amber}" stroke-width="2.5"/>` + txt(1004, 692, 'at risk', 11.5, C.ink);
+  g += `<rect x="1072" y="682" width="12" height="12" rx="2" fill="${C.fail}"/>` + txt(1090, 692, 'failed crane', 11.5, C.ink);
+
+  const title = fade(t, 0, 4.2, 0.01, 0.9);
+  if (title > 0) {
+    g += `<g opacity="${title}"><rect x="0" y="0" width="1280" height="720" fill="${C.navy}"/>`;
+    g += `<g transform="translate(560 220)"><circle cx="80" cy="40" r="40" fill="#16A085"/><path d="M80 18 v40 M62 46 q18 24 36 0 M68 28 h24" stroke="white" stroke-width="5" fill="none" stroke-linecap="round"/></g>`;
+    g += txt(640, 350, 'PortSwarm', 64, 'white', 700, 'middle');
+    g += txt(640, 396, 'A multi-agent system for container operations at the Port of Colombo', 22, '#B8C7D9', 400, 'middle');
+    g += txt(640, 440, 'Sample of the animated visualisation', 16, '#7FA2C4', 500, 'middle');
+    g += `</g>`;
+  }
+  const end = fade(t, 49.2, DURATION + 1, 0.8, 0.01);
+  if (end > 0) {
+    g += `<g opacity="${end}"><rect x="0" y="0" width="1280" height="720" fill="${C.navy}"/>`;
+    g += txt(640, 290, 'PortSwarm', 60, 'white', 700, 'middle');
+    g += txt(640, 334, 'Decentralised multi-agent coordination for the Port of Colombo', 21, '#B8C7D9', 400, 'middle');
+    const tags = [['Communication', C.propose], ['Negotiation', C.request], ['Coordination', '#E0A100'], ['Self-organisation', C.accept], ['Butterfly effect', C.inform]];
+    const pw = tg => tg[0].length * 16 * 0.58 + 18;
+    const total = tags.reduce((a, tg) => a + pw(tg), 0) + 14 * (tags.length - 1);
+    let x = 640 - total / 2;
+    tags.forEach(tg => { g += pill(x, 376, tg[0], tg[1], 'white', 16); x += pw(tg) + 14; });
+    g += txt(640, 470, 'CM 3630 · Multi-Agent Systems', 16, '#7FA2C4', 500, 'middle');
+    g += `</g>`;
+  }
+  return g;
+}
+
+const svg = document.getElementById('s');
+window.renderAt = t => { svg.innerHTML = render(t); };
+window.DURATION = DURATION;
+if (!location.search.includes('capture')) {
+  const start = performance.now();
+  const loop = now => { window.renderAt(((now - start) / 1000) % DURATION); requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+} else {
+  window.renderAt(0);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+name: e4_emergence
+description: "E4: Busy week with mixed priorities (MAS only, no trucks) highlighting emergent swaps and crane-sharing"
+seed: 42
+step_minutes: 5
+duration_steps: 2016
+announce_horizon_hours: 6.0
+arrival_rate_per_hour: 0.40
+mainline_share: 0.42
+swap_enabled: true
+trucks:
+  enabled: false
+  count: 18
+  free_flow_minutes: 4.0
+  road_capacity: 20.0
+  alpha: 0.8
+  beta: 2.0
+events: []

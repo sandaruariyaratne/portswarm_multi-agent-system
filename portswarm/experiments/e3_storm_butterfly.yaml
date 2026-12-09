@@ -1,0 +1,15 @@
+name: e3_storm_butterfly
+description: "E3: 6-hour monsoon storm delaying incoming ships to measure the butterfly effect"
+seed: 42
+step_minutes: 5
+duration_steps: 2016
+announce_horizon_hours: 6.0
+arrival_rate_per_hour: 0.34
+mainline_share: 0.35
+swap_enabled: true
+events:
+  - type: storm
+    step: 500
+    duration_steps: 72
+    wind_kmh: 85.0
+    eta_delay_steps: 72

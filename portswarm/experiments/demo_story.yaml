@@ -1,0 +1,86 @@
+name: demo_story
+description: "Scripted 3-5 minute viva showcase covering every Phase 1 and Phase 2 MAS concept"
+seed: 101
+step_minutes: 5
+duration_steps: 520
+announce_horizon_hours: 6.0
+arrival_rate_per_hour: 0.45
+mainline_share: 0.40
+swap_enabled: true
+trucks:
+  enabled: true
+  count: 14
+  free_flow_minutes: 4.5
+  road_capacity: 16.0
+  alpha: 1.5
+  beta: 2.2
+  truck_events:
+    - step: 340
+      count: 34
+events:
+  - type: crane_failure
+    step: 140
+    crane_id: crane-03
+    repair_steps: 45
+  - type: storm
+    step: 220
+    duration_steps: 36
+    wind_kmh: 82.0
+    eta_delay_steps: 36
+story_chapters:
+  - id: ch-comm
+    title: "1. FIPA-ACL Communication & Contract-Net"
+    concept: "Communication & Contracting"
+    start_step: 5
+    end_step: 75
+    focus_agents: ["ship-001", "berth-1", "berth-2", "berth-3"]
+    explanation: "Arriving ships broadcast Calls for Proposals (CFP) to berths; berths reply with local proposals and ships pick the highest-utility slot."
+    action: play
+  - id: ch-neg
+    title: "2. Negotiation & Constraint Relaxation"
+    concept: "Negotiation"
+    start_step: 75
+    end_step: 135
+    focus_agents: ["ship-003", "ship-004", "berth-1"]
+    explanation: "When berths are busy and strict deadlines cannot be met, ships relax deadline constraints and run another Contract-Net round."
+    action: play
+  - id: ch-selforg
+    title: "3. Crane Failure & Self-Organisation"
+    concept: "Self-organisation"
+    start_step: 138
+    end_step: 205
+    focus_agents: ["crane-03", "berth-2", "crane-04", "crane-05"]
+    explanation: "crane-03 fails mid-operation and reports FAILURE to its berth. Without any central scheduler, neighbouring cranes slide along the rail to rebalance."
+    action: play
+  - id: ch-butterfly
+    title: "4. Monsoon Storm & Butterfly Effect"
+    concept: "Butterfly effect"
+    start_step: 218
+    end_step: 295
+    focus_agents: ["port-authority"]
+    explanation: "A 3-hour storm halts cranes and delays ships at sea, creating ripple delays even for ships arriving after the storm clears."
+    action: play
+  - id: ch-blackboard
+    title: "5. Indirect Blackboard Communication (Phase 2)"
+    concept: "Blackboard communication"
+    start_step: 295
+    end_step: 340
+    focus_agents: ["crane-01", "truck-01", "truck-02"]
+    explanation: "Cranes never message trucks directly. They pin container jobs to the shared Blackboard, and idle trucks atomically claim the nearest open job."
+    action: play
+  - id: ch-scaling
+    title: "6. Congestion & Loose Coupling (More Agents != Better)"
+    concept: "More agents != better performance"
+    start_step: 340
+    end_step: 450
+    focus_agents: []
+    explanation: "Adding 20 trucks mid-run shows loose coupling (new agents join immediately), but road congestion spikes and cranes wait longer for trucks."
+    action: play
+  - id: ch-compare
+    title: "7. PortSwarm MAS vs. Centralised FCFS"
+    concept: "MAS vs. Conventional Software"
+    start_step: 0
+    end_step: 520
+    focus_agents: []
+    explanation: "Compare PortSwarm against the centralised FCFS baseline running on the exact same ships, seed, and disruption events."
+    action: comparison

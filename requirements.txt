@@ -1,0 +1,16 @@
+mesa>=3.0
+numpy
+pandas
+pydantic>=2
+pyyaml
+scipy
+matplotlib
+seaborn
+networkx
+fastapi
+uvicorn[standard]
+pytest
+httpx
+websockets
+nbformat
+ipykernel
